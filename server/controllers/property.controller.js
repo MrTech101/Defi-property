@@ -1,169 +1,184 @@
-const mongoose = require('mongoose');
-var Grid = require('gridfs-stream');
-
+const path = require('path');
+const PropertyType = require('../models/propertyTypes');
+const Property = require('../models/property');
 const helpers = require('../providers/helper');
-var propertyType = require('../models/propertyTypes');
-var Property = require('../models/property');
 
-var gfs;
-var conn = mongoose.connection;
-conn.on('connected', () => {
-  gfs = Grid(conn.db, mongoose.mongo);
-  gfs.collection('imageMeta');
-});
+// =====================
+// CONTROLLERS
+// =====================
 
 module.exports = {
-  propertyTypeList: (req, res) => {
-    propertyType.find({ is_active: true }, (err, result) => {
-      if (err)
-        res.status(400).send(err);
-      else
-        res.status(200).json(result);
-    });
-  },
-  addPropertyType: (req, res) => {
-    var proptyp = new propertyType();
-
-    proptyp.title = req.body.title;
-    proptyp.type = req.body.type;
-    proptyp.createdOn = Date.now();
-
-    proptyp.save((err, result) => {
-      if (err)
-        res.status(400).send(err);
-      else
-        res.status(200).json({ message: 'Property type added successfully', id: result._id });
-    });
-  },
-  addNewProperty: async (req, res) => {
-    let imgs = [];
+  // List active property types
+  propertyTypeList: async (req, res) => {
     try {
-      if (req.files && req.files.length)
-        req.files.forEach(ele => imgs.push(ele.filename))
-      var slug = await helpers.slugGenerator(req.body.title, 'title', 'property');
-      req.body.slug = slug;
-      req.body.type = req.body.Proptype;
-      req.body.cornrPlot = req.body.cornrPlot ? true : false;
-      req.body.images = imgs;
-      req.body.imgPath = 'properties';
-      if (!req.body.isSociety) {
-        req.body.flatNo = '';
-        req.body.societyName = '';
+      const types = await PropertyType.find({ is_active: true });
+      res.status(200).json(types);
+    } catch (err) {
+      res.status(500).json({ message: 'Failed to fetch property types' });
+    }
+  },
+
+  // Add property type
+  addPropertyType: async (req, res) => {
+    try {
+      const { title, type } = req.body;
+      if (!title || !type) {
+        return res.status(400).json({ message: 'Missing fields' });
       }
-      const prop = new Property(req.body);
-      const result = await prop.save();
 
-      if (result && result._id && result.slug)
-        res.status(200).json({ result, message: "Your property has been successfully posted" });
-      else throw new Error('Something Went Wrong');
-    }
-    catch (err) {
-      console.log({ err });
-      res.status(400).json({ message: err.message });
-    }
-  },
-  getUserList: (req, res) => {
-    Property.find({ isActive: true, userId: req.params.userId })
-      .populate('city', 'name')
-      .populate('state', 'name')
-      .populate('type', 'title')
-      .exec((err, result) => {
-        if (err)
-          res.status(400).send(err);
-        else
-          res.status(200).json(result);
+      const newType = new PropertyType({
+        title,
+        type,
+        createdOn: Date.now()
       });
+
+      await newType.save();
+      res.status(201).json({ message: 'Property type added successfully' });
+    } catch (err) {
+      res.status(500).json({ message: err.message });
+    }
   },
-  getSingleProperty: async (req, res) => {
+
+  // Add new property
+  addNewProperty: async (req, res) => {
     try {
-      var result = await Property.findOne({ slug: req.params.propertySlug })
+      const images = req.files?.map(file => file.filename) || [];
+      const slug = await helpers.slugGenerator(req.body.title, 'title', 'property');
+
+      const property = new Property({
+        ...req.body,
+        slug,
+        images,
+        imgPath: 'properties',
+        cornerPlot: Boolean(req.body.cornerPlot),
+        flatNo: req.body.isSociety ? req.body.flatNo : '',
+        societyName: req.body.isSociety ? req.body.societyName : ''
+      });
+
+      const result = await property.save();
+      res.status(201).json({ message: 'Property created', result });
+    } catch (err) {
+      res.status(500).json({ message: err.message });
+    }
+  },
+
+  // Get properties for a user
+  getUserList: async (req, res) => {
+    try {
+      const props = await Property.find({
+        isActive: true,
+        userId: req.params.userId
+      })
         .populate('city', 'name')
         .populate('state', 'name')
         .populate('type', 'title');
 
-      var files = [];
-      if (result && result.images.length) {
-        files = await gfs.files.find({ filename: { $in: result.images } }).toArray();
-      }
-      if (result) res.status(200).json({ result, files });
-      else throw new Error('Something Went Wrong');
+      res.status(200).json(props);
+    } catch (err) {
+      res.status(500).json({ message: err.message });
     }
-    catch (err) {
-      res.status(400).json({ message: err.message });
-    }
+  },
 
+  // Get single property
+  getSingleProperty: async (req, res) => {
+    try {
+      const property = await Property.findOne({ slug: req.params.propertySlug })
+        .populate('city', 'name')
+        .populate('state', 'name')
+        .populate('type', 'title');
+
+      if (!property) {
+        return res.status(404).json({ message: 'Property not found' });
+      }
+
+      res.status(200).json(property);
+    } catch (err) {
+      res.status(500).json({ message: err.message });
+    }
   },
-  getFullList: (req, res) => {
-    Property.find({ isActive: true })
-      .populate('city', 'name')
-      .populate('state', 'name')
-      .populate('type', 'title')
-      .populate('userId', 'name')
-      .exec((err, result) => {
-        if (err)
-          res.status(400).send(err);
-        else
-          res.status(200).json(result);
-      });
+
+  // Get all properties
+  getFullList: async (req, res) => {
+    try {
+      const props = await Property.find({ isActive: true })
+        .populate('city', 'name')
+        .populate('state', 'name')
+        .populate('type', 'title')
+        .populate('userId', 'fname lname');
+
+      res.status(200).json(props);
+    } catch (err) {
+      res.status(500).json({ message: err.message });
+    }
   },
+
+  // Mark property as sold
   markAsSold: async (req, res) => {
     try {
-      const result = await Property.update({ slug: req.params.propertySlug }, { status: req.body.status });
-      console.log({ result });
-      if (result && result.nModified == 1) res.status(200).json({ result, message: "Property has been updated Successfully" });
-      else throw new Error('Error in updating property');
+      const result = await Property.updateOne(
+        { slug: req.params.propertySlug },
+        { status: req.body.status }
+      );
+
+      if (!result.modifiedCount) {
+        return res.status(404).json({ message: 'Property not found' });
+      }
+
+      res.status(200).json({ message: 'Property updated' });
+    } catch (err) {
+      res.status(500).json({ message: err.message });
     }
-    catch (err) {
-      res.status(400).json({ message: err.message });
+  },
+
+  // Filter properties
+  filterProperties: async (req, res) => {
+    try {
+      const query = {};
+
+      if (req.query.propertyFor)
+        query.propertyFor = { $in: req.query.propertyFor.split(',') };
+
+      if (req.query.type)
+        query.type = { $in: req.query.type.split(',') };
+
+      if (req.query.city)
+        query.city = { $in: req.query.city.split(',') };
+
+      if (req.query.userId && req.query.notUserId)
+        return res.status(400).json({ message: 'Conflicting filters' });
+
+      if (req.query.userId)
+        query.userId = req.query.userId;
+
+      if (req.query.notUserId)
+        query.userId = { $ne: req.query.notUserId };
+
+      if (req.query.status)
+        query.status = { $in: req.query.status.split(',') };
+
+      const results = await Property.find(query)
+        .populate('city', 'name')
+        .populate('state', 'name')
+        .populate('type', 'title');
+
+      res.status(200).json(results);
+    } catch (err) {
+      res.status(500).json({ message: err.message });
     }
   },
-  filterProperties: (req, res) => {
-    var query = {};
-    if (req.query.propertyFor)
-      query['propertyFor'] = { $in: req.query.propertyFor.split(",") }
-    if (req.query.type)
-      query['type'] = { $in: req.query.type.split(",") }
-    if (req.query.city)
-      query['city'] = { $in: req.query.city.split(",") }
-    if (req.query.userId)
-      query['userId'] = req.query.userId
-    if (req.query.notUserId)
-      query['userId'] = { $ne: req.query.notUserId }
-    if (req.query.status)
-      query['status'] = { $in: req.query.status.split(",") }
-    console.log({ query });
-    Property.find(query)
-      .populate('city', 'name')
-      .populate('state', 'name')
-      .populate('type', 'title')
-      .populate('userId', 'name')
-      .exec((err, result) => {
-        if (err)
-          res.status(400).send(err);
-        else
-          res.status(200).json(result);
-      });
-  },
-  testController: async (req, res) => {
-    const testData = await Property.find({ updatedOn: { $gte: '2019-04-01' } })
-    console.log({ testData });
-    return res.send(testData);
-  },
+
+  // Serve property image
   showGFSImage: (req, res) => {
-    gfs.files.findOne({ filename: req.params.filename }, (err, file) => {
-      if (!file || file.length === 0) {
-        return res.status(404).json({
-          err: 'No file exists'
-        });
+    const filePath = path.join(
+      __dirname,
+      '../uploads/properties',
+      req.params.filename
+    );
+
+    res.sendFile(filePath, err => {
+      if (err) {
+        res.status(404).json({ message: 'Image not found' });
       }
-      if (file.contentType === 'image/jpeg' || file.contentType === 'image/png') {
-        const readstream = gfs.createReadStream(file.filename);
-        readstream.pipe(res);
-      } else {
-        res.status(404).json({
-          err: 'Not an image'
-        });
-      }
-    })
+    });
   }
-}
+};

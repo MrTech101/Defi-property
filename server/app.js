@@ -1,42 +1,58 @@
+require('dotenv').config();
+
 const express = require('express');
 const path = require('path');
 const mongoose = require('mongoose');
 const morgan = require('morgan');
 const cors = require('cors');
-const http = require('http');
-const bodyParser = require('body-parser');
+
+const { notFound, errorHandler } = require('./middleware/errorHandler');
 const config = require('./config/config');
-require('dotenv').config();
 
 const app = express();
-const server = http.createServer(app);
-const corsOptions = {
-  origin: 'http://localhost:3000',
-  methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-  credentials: true,
-  optionsSuccessStatus: 204,
-};
 
-app.use(express.static(path.join(__dirname, 'uploads')));
+// =====================
+// MIDDLEWARE
+// =====================
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(morgan('dev'));
 
-app.use(cors(corsOptions));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-const users = require('./routes/users');
-const auth = require('./routes/auth');
-const common = require('./routes/common');
-const property = require('./routes/property');
-const email = require('./routes/email');
+app.use(cors({
+  origin: process.env.CLIENT_URL || 'http://localhost:3000',
+  credentials: true
+}));
 
-app.get('/', (req, res) => { res.status(200).send('Success'); });
+// =====================
+// MONGODB
+// =====================
+mongoose.connect(config.MONGO_URI)
+  .then(() => console.log('MongoDB connected'))
+  .catch(err => {
+    console.error('MongoDB connection failed:', err.message);
+    process.exit(1);
+  });
 
-app.use('/api/user', users);
-app.use('/api/auth', auth);
-app.use('/api/common', common);
-app.use('/api/property', property);
-app.use('/api/email', email);
+// =====================
+// ROUTES
+// =====================
+app.get('/', (_, res) => res.status(200).send('Success'));
 
-const PORT = process.env.PORT || 5001;
+app.use('/api/user', require('./routes/users'));
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/common', require('./routes/common'));
+app.use('/api/property', require('./routes/property'));
+app.use('/api/email', require('./routes/email'));
 
-server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+// =====================
+// ERRORS
+// =====================
+app.use(notFound);
+app.use(errorHandler);
+
+// =====================
+app.listen(config.PORT, () => {
+  console.log(`Server running on port ${config.PORT}`);
 });

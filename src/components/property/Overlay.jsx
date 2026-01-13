@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { scenes } from "./Experience";
 import { FaWallet } from "react-icons/fa";
 import { Link } from "react-router-dom";
+import ConnectGuardButton from "../web3/ConnectGuardButton";
 
 export const slideAtom = atom(0);
 
@@ -31,12 +32,19 @@ export const Overlay = () => {
           visible ? "" : "opacity-0"
         } transition-opacity duration-1000`}
       >
-        <Link to='/' className="flex items-center justify-center mx-auto mt-8">
-          <svg width="30" height="35" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <circle cx="15" cy="20" r="10" stroke="#0682ff"/>
-              <circle cx="15" cy="20" r="6" stroke="#0682ff" strokeWidth="3"/>
+        <Link to="/" className="flex items-center justify-center mx-auto mt-8">
+          <svg
+            width="30"
+            height="35"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle cx="15" cy="20" r="10" stroke="#0682ff" />
+            <circle cx="15" cy="20" r="6" stroke="#0682ff" strokeWidth="3" />
           </svg>
-          <span className="text-2xl text-primary-700 font-bold mt-1.5">GoldenProp</span>
+          <span className="text-2xl text-primary-700 font-bold mt-1.5">
+            GoldenProp
+          </span>
         </Link>
         <div className="bg-gradient-to-t from-white/90 pt-20 pb-10 p-4 flex items-center flex-col text-center">
           <h1 className="text-2xl lg:text-5xl font-extrabold">
@@ -71,10 +79,18 @@ export const Overlay = () => {
               <p className="text-xs opacity-80">Valuation</p>
             </div>
           </div>
-          <button className="btn w-full lg:w-1/2 mt-6 flex items-center justify-center text-xl">
-            <FaWallet className="mr-2" />
-            Invest
-          </button>
+          <div className="pointer-events-auto mt-6 w-full flex justify-center">
+            <ConnectGuardButton
+              className="btn w-full lg:w-1/2 flex items-center justify-center text-xl"
+              connectLabel="Invest"
+              onClick={() => {
+                console.log("Invest clicked");
+              }}
+            >
+              <FaWallet className="mr-2" />
+              Invest
+            </ConnectGuardButton>
+          </div>
         </div>
       </div>
     </>

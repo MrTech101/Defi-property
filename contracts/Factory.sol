@@ -1,41 +1,48 @@
-pragma solidity >=0.4.25 <0.6.0;
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
 
 import "./HomeTransaction.sol";
 
 contract Factory {
-  HomeTransaction[] contracts;
+    HomeTransaction[] private contracts;
 
-  function create(
-        string memory _address,
+    event HomeTransactionCreated(address indexed contractAddress);
+
+    function create(
+        string memory _homeAddress,
         string memory _zip,
         string memory _city,
-        uint _realtorFee,
-        uint _price,
+        uint256 _realtorFee,
+        uint256 _price,
         address payable _seller,
-        address payable _buyer) public returns(HomeTransaction homeTransaction)  {
-    homeTransaction = new HomeTransaction(
-      _address,
-      _zip,
-      _city,
-      _realtorFee,
-      _price,
-      msg.sender,
-      _seller,
-      _buyer);
-    contracts.push(homeTransaction);
-  }
+        address payable _buyer
+    ) external returns (HomeTransaction homeTransaction) {
+        homeTransaction = new HomeTransaction(
+            _homeAddress,
+            _zip,
+            _city,
+            _realtorFee,
+            _price,
+            payable(msg.sender),
+            _seller,
+            _buyer
+        );
 
-  function getInstance(uint index) public view returns (HomeTransaction instance) {
-    require(index < contracts.length, "index out of range");
+        contracts.push(homeTransaction);
 
-    instance = contracts[index];
-  }
+        emit HomeTransactionCreated(address(homeTransaction));
+    }
 
-  function getInstances() public view returns (HomeTransaction[] memory instances) {
-    instances = contracts;
-  }
+    function getInstance(uint256 index) external view returns (HomeTransaction) {
+        require(index < contracts.length, "Index out of range");
+        return contracts[index];
+    }
 
-  function getInstanceCount() public view returns (uint count) {
-    count = contracts.length;
-  }
+    function getInstances() external view returns (HomeTransaction[] memory) {
+        return contracts;
+    }
+
+    function getInstanceCount() external view returns (uint256) {
+        return contracts.length;
+    }
 }

@@ -1,0 +1,39 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-0093bdadf758a2d00e783aefc49dc47a9517377b",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "userSourceNameMap": {
+    "contracts/Factory.sol": "project/contracts/Factory.sol",
+    "contracts/HomeTransaction.sol": "project/contracts/HomeTransaction.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/Factory.sol": {
+        "content": "// SPDX-License-Identifier: MIT\r\npragma solidity ^0.8.20;\r\n\r\nimport \"./HomeTransaction.sol\";\r\n\r\ncontract Factory {\r\n    HomeTransaction[] private contracts;\r\n\r\n    event HomeTransactionCreated(address indexed contractAddress);\r\n\r\n    function create(\r\n        string memory _homeAddress,\r\n        string memory _zip,\r\n        string memory _city,\r\n        uint256 _realtorFee,\r\n        uint256 _price,\r\n        address payable _seller,\r\n        address payable _buyer\r\n    ) external returns (HomeTransaction homeTransaction) {\r\n        homeTransaction = new HomeTransaction(\r\n            _homeAddress,\r\n            _zip,\r\n            _city,\r\n            _realtorFee,\r\n            _price,\r\n            payable(msg.sender),\r\n            _seller,\r\n            _buyer\r\n        );\r\n\r\n        contracts.push(homeTransaction);\r\n\r\n        emit HomeTransactionCreated(address(homeTransaction));\r\n    }\r\n\r\n    function getInstance(uint256 index) external view returns (HomeTransaction) {\r\n        require(index < contracts.length, \"Index out of range\");\r\n        return contracts[index];\r\n    }\r\n\r\n    function getInstances() external view returns (HomeTransaction[] memory) {\r\n        return contracts;\r\n    }\r\n\r\n    function getInstanceCount() external view returns (uint256) {\r\n        return contracts.length;\r\n    }\r\n}\r\n"
+      },
+      "project/contracts/HomeTransaction.sol": {
+        "content": "// SPDX-License-Identifier: MIT\r\npragma solidity ^0.8.20;\r\n\r\ncontract HomeTransaction {\r\n    // Constants\r\n    uint256 public constant TIME_BETWEEN_DEPOSIT_AND_FINALIZATION = 5 minutes;\r\n    uint256 public constant DEPOSIT_PERCENTAGE = 10;\r\n\r\n    enum ContractState {\r\n        WaitingSellerSignature,\r\n        WaitingBuyerSignature,\r\n        WaitingRealtorReview,\r\n        WaitingFinalization,\r\n        Finalized,\r\n        Rejected\r\n    }\r\n\r\n    ContractState public contractState;\r\n\r\n    // Roles\r\n    address payable public realtor;\r\n    address payable public seller;\r\n    address payable public buyer;\r\n\r\n    // Property details\r\n    string public homeAddress;\r\n    string public zip;\r\n    string public city;\r\n    uint256 public realtorFee;\r\n    uint256 public price;\r\n\r\n    // Payment tracking\r\n    uint256 public deposit;\r\n    uint256 public finalizeDeadline;\r\n\r\n    enum ClosingConditionsReview { Pending, Accepted, Rejected }\r\n    ClosingConditionsReview public closingConditionsReview;\r\n\r\n    // Events\r\n    event SellerSigned();\r\n    event BuyerSigned(uint256 deposit);\r\n    event RealtorReviewed(bool accepted);\r\n    event Finalized(uint256 price);\r\n    event Rejected();\r\n\r\n    constructor(\r\n        string memory _homeAddress,\r\n        string memory _zip,\r\n        string memory _city,\r\n        uint256 _realtorFee,\r\n        uint256 _price,\r\n        address payable _realtor,\r\n        address payable _seller,\r\n        address payable _buyer\r\n    ) {\r\n        require(_price >= _realtorFee, \"Price must be >= realtor fee\");\r\n\r\n        realtor = _realtor;\r\n        seller = _seller;\r\n        buyer = _buyer;\r\n\r\n        homeAddress = _homeAddress;\r\n        zip = _zip;\r\n        city = _city;\r\n        price = _price;\r\n        realtorFee = _realtorFee;\r\n\r\n        contractState = ContractState.WaitingSellerSignature;\r\n        closingConditionsReview = ClosingConditionsReview.Pending;\r\n    }\r\n\r\n    function sellerSignContract() external {\r\n        require(msg.sender == seller, \"Only seller\");\r\n        require(contractState == ContractState.WaitingSellerSignature, \"Invalid state\");\r\n\r\n        contractState = ContractState.WaitingBuyerSignature;\r\n        emit SellerSigned();\r\n    }\r\n\r\n    function buyerSignContractAndPayDeposit() external payable {\r\n        require(msg.sender == buyer, \"Only buyer\");\r\n        require(contractState == ContractState.WaitingBuyerSignature, \"Invalid state\");\r\n\r\n        uint256 minDeposit = (price * DEPOSIT_PERCENTAGE) / 100;\r\n        require(msg.value >= minDeposit && msg.value <= price, \"Invalid deposit amount\");\r\n\r\n        deposit = msg.value;\r\n        finalizeDeadline = block.timestamp + TIME_BETWEEN_DEPOSIT_AND_FINALIZATION;\r\n        contractState = ContractState.WaitingRealtorReview;\r\n\r\n        emit BuyerSigned(msg.value);\r\n    }\r\n\r\n    function realtorReviewedClosingConditions(bool accepted) external {\r\n        require(msg.sender == realtor, \"Only realtor\");\r\n        require(contractState == ContractState.WaitingRealtorReview, \"Invalid state\");\r\n\r\n        if (accepted) {\r\n            closingConditionsReview = ClosingConditionsReview.Accepted;\r\n            contractState = ContractState.WaitingFinalization;\r\n        } else {\r\n            closingConditionsReview = ClosingConditionsReview.Rejected;\r\n            contractState = ContractState.Rejected;\r\n\r\n            _safeTransfer(buyer, deposit);\r\n        }\r\n\r\n        emit RealtorReviewed(accepted);\r\n    }\r\n\r\n    function buyerFinalizeTransaction() external payable {\r\n        require(msg.sender == buyer, \"Only buyer\");\r\n        require(contractState == ContractState.WaitingFinalization, \"Invalid state\");\r\n        require(msg.value + deposit == price, \"Incorrect payment\");\r\n\r\n        contractState = ContractState.Finalized;\r\n\r\n        _safeTransfer(seller, price - realtorFee);\r\n        _safeTransfer(realtor, realtorFee);\r\n\r\n        emit Finalized(price);\r\n    }\r\n\r\n    function withdrawAfterDeadline() external {\r\n        require(contractState == ContractState.WaitingFinalization, \"Invalid state\");\r\n        require(block.timestamp > finalizeDeadline, \"Deadline not reached\");\r\n        require(msg.sender == buyer || msg.sender == seller, \"Unauthorized\");\r\n\r\n        contractState = ContractState.Rejected;\r\n\r\n        _safeTransfer(buyer, deposit);\r\n        emit Rejected();\r\n    }\r\n\r\n    function _safeTransfer(address payable to, uint256 amount) internal {\r\n        if (amount == 0) return;\r\n        (bool success, ) = to.call{value: amount}(\"\");\r\n        require(success, \"ETH transfer failed\");\r\n    }\r\n}\r\n"
+      }
+    }
+  }
+}
